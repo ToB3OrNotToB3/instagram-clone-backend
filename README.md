@@ -20,7 +20,7 @@ watching everything first and building later.
 - [x] PostgreSQL schema: users, posts
 - [x] GET /users/{id}, with 404 for missing users
 - [x] Database credentials in environment variables
-- [ ] POST /users saves to the database
+- [x] POST /users saves to the database
 - [ ] Authentication
 - [ ] Likes, comments, shares
 
