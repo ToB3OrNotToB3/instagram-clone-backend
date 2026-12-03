@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel,StringConstraints,field_validator
 import psycopg 
-from fastapi import HTTPException
+from fastapi import HTTPException, Depends 
 from dotenv import load_dotenv
 import os 
 from typing import Annotated
@@ -21,6 +21,9 @@ def get_connection():
             user=DB_USER,
             password=DB_PASSWORD)
     return connection 
+def get_db():
+    with get_connection() as conn:
+        yield conn
 
 class UserCreate(BaseModel):
     username: Annotated[str, StringConstraints(max_length = 30)]
@@ -40,29 +43,29 @@ def health_check():
     return {"status": "ok"}
 
 @app.post("/users", status_code = 201)
-def create_user(user: UserCreate):
-    with get_connection() as conn:
-        try:
-            with conn.cursor() as cur:
-                cur.execute("INSERT INTO users(username, email, password_hash) VALUES(%s,%s,%s) RETURNING id, username, email",(user.username, user.email, "not_hashed_yet"))
-                row = cur.fetchone()
-        except (psycopg.errors.UniqueViolation, psycopg.errors.CheckViolation):
-            raise HTTPException(status_code = 409, detail = "Username or email already exists")
+def create_user(user: UserCreate, conn = Depends(get_db)):
+   
+    try:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO users(username, email, password_hash) VALUES(%s,%s,%s) RETURNING id, username, email",(user.username, user.email, "not_hashed_yet"))
+            row = cur.fetchone()
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(status_code = 409, detail = "Username or email already exists")
     return {"username": row[1], "id": row[0], "email": row[2]}
 
 @app.get("/users/{user_id}")
-def get_user(user_id: int):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, username, email FROM users WHERE id = %s;",(user_id,))
-            row = cur.fetchone()
-            if row is None:
-                raise HTTPException(status_code=404, detail="User not found")
+def get_user(user_id: int, conn = Depends(get_db)):
+    
+    with conn.cursor() as cur:
+        cur.execute("SELECT id, username, email FROM users WHERE id = %s;",(user_id,))
+        row = cur.fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="User not found")
 
     return{
-        "id": row[0],
-        "username": row[1],
-        "email": row[2]
+    "id": row[0],
+    "username": row[1],
+    "email": row[2]
     }
 
 
